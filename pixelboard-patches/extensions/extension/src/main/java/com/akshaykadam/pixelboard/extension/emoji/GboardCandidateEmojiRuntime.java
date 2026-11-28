@@ -114,6 +114,7 @@ public final class GboardCandidateEmojiRuntime {
         }
 
         try {
+            GboardCandidatePillStyle.apply(holderView, resolveCandidateStripCapacity(holderView));
             protectDictionaryCandidates(holderView, candidates);
 
             if (candidates.size() < 2) {
@@ -465,7 +466,7 @@ public final class GboardCandidateEmojiRuntime {
         return false;
     }
 
-    private static int resolveCandidateStripCapacity(Object holderView) {
+    static int resolveCandidateStripCapacity(Object holderView) {
         if (holderView == null) {
             return 3;
         }
