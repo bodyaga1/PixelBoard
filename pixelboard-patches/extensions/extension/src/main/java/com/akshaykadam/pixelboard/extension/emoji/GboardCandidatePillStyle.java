@@ -171,11 +171,35 @@ public final class GboardCandidatePillStyle {
                     String name = child.getResources().getResourceEntryName(child.getId());
                     if ("key_pos_header_access_points_menu".equals(name)) {
                         addPlate(child, true);
+                    } else if ("key_pos_header_power_key".equals(name)) {
+                        // Right button (mic / settings): replace Gboard's own, differently
+                        // coloured circle with the same plate as the other buttons.
+                        hideNativeBackgrounds(child);
+                        addPlate(child, true);
                     }
                 } catch (Throwable ignored) {
                 }
             }
             return;
+        }
+    }
+
+    /** Makes Gboard's own circle behind the button transparent (icons are left untouched). */
+    private static void hideNativeBackgrounds(View view) {
+        if (!(view instanceof ImageView) && !(view instanceof TextView)) {
+            Drawable bg = view.getBackground();
+            if (bg != null && bg.getAlpha() != 0) {
+                try {
+                    bg.mutate().setAlpha(0);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hideNativeBackgrounds(group.getChildAt(i));
+            }
         }
     }
 
