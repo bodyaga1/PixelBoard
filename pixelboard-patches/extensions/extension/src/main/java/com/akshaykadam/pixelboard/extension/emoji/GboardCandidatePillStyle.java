@@ -65,20 +65,51 @@ public final class GboardCandidatePillStyle {
                     continue;
                 }
                 View slotView = (View) slotObject;
-                PillDrawable existing = findPill(slotView.getBackground());
-                if (existing != null) {
-                    existing.slotCount = slotCount;
-                    continue;
-                }
-                PillDrawable pill = new PillDrawable(holder, slotView, slotCount);
-                Drawable original = slotView.getBackground();
-                if (original == null) {
-                    slotView.setBackground(pill);
-                } else {
-                    slotView.setBackground(new LayerDrawable(new Drawable[] {pill, original}));
-                }
+                installOnSlot(holder, slotView, slotCount);
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Fallback entry point driven by the candidate text view itself, so it does not depend on
+     * obfuscated Gboard method names: finds the candidates holder among the ancestors and
+     * installs the pill on the slot (direct child of the holder) that contains this text view.
+     */
+    public static void applyFromCandidateText(TextView textView) {
+        if (!ENABLED || textView == null) {
+            return;
+        }
+        try {
+            View slot = textView;
+            for (int depth = 0; depth < 6; depth++) {
+                if (!(slot.getParent() instanceof View)) {
+                    return;
+                }
+                View parent = (View) slot.getParent();
+                if (parent.getClass().getName().contains("CandidatesHolderView")) {
+                    installOnSlot(parent, slot,
+                            GboardCandidateEmojiRuntime.resolveCandidateStripCapacity(parent));
+                    return;
+                }
+                slot = parent;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void installOnSlot(View holder, View slotView, int slotCount) {
+        PillDrawable existing = findPill(slotView.getBackground());
+        if (existing != null) {
+            existing.slotCount = slotCount;
+            return;
+        }
+        PillDrawable pill = new PillDrawable(holder, slotView, slotCount);
+        Drawable original = slotView.getBackground();
+        if (original == null) {
+            slotView.setBackground(pill);
+        } else {
+            slotView.setBackground(new LayerDrawable(new Drawable[] {pill, original}));
         }
     }
 

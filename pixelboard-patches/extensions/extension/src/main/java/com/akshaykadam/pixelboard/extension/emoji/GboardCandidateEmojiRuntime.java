@@ -98,6 +98,7 @@ public final class GboardCandidateEmojiRuntime {
             paint.setColor(paint.getColor() | 0xFF000000);
             paint.setAlpha(255);
         }
+        GboardCandidatePillStyle.applyFromCandidateText(textView);
     }
 
     /**
