@@ -169,24 +169,42 @@ public final class GboardCandidatePillStyle {
     }
 
     /**
-     * Rounds the top corners of the whole suggestion row. The row is ScaledKeyboardViewInner
-     * (class name is not obfuscated) and its parent SoftKeyboardView, which owns the background.
+     * Rounds the top corners of the whole keyboard (emoji row + suggestions + keys), not just
+     * the suggestion row: finds KeyboardHolder (class name is not obfuscated), which stacks all
+     * the rows, and clips it together with the ancestors that have the same height (the
+     * keyboard background lives there). Falls back to the suggestion row if it is not found.
      */
     private static void roundHeaderTop(View holder) {
         if (HEADER_CORNER_RADIUS_DP <= 0f) {
             return;
         }
+        float radius = HEADER_CORNER_RADIUS_DP * holder.getResources().getDisplayMetrics().density;
+        View rows = null;
+        View fallback = null;
         for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
-            View view = (View) p;
-            if (view.getClass().getName().endsWith("ScaledKeyboardViewInner")) {
-                float radius = HEADER_CORNER_RADIUS_DP
-                        * holder.getResources().getDisplayMetrics().density;
-                clipTopCorners(view, radius);
-                if (view.getParent() instanceof View) {
-                    clipTopCorners((View) view.getParent(), radius);
-                }
-                return;
+            String name = p.getClass().getName();
+            if (fallback == null && name.endsWith("ScaledKeyboardViewInner")) {
+                fallback = (View) p;
             }
+            if (name.endsWith(".KeyboardHolder")) {
+                rows = (View) p;
+                break;
+            }
+        }
+        if (rows == null) {
+            if (fallback != null) {
+                clipTopCorners(fallback, radius);
+            }
+            return;
+        }
+        clipTopCorners(rows, radius);
+        int height = rows.getHeight();
+        for (ViewParent p = rows.getParent(); p instanceof View; p = p.getParent()) {
+            View view = (View) p;
+            if (height <= 0 || view.getHeight() > height + 4) {
+                break; // reached the full-screen input view
+            }
+            clipTopCorners(view, radius);
         }
     }
 
