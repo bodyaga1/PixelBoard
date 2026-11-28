@@ -117,6 +117,14 @@ final class GboardCandidateLayoutDump {
 
         sb.append("== holder subtree ==\n");
         tree(sb, holder, 0);
+
+        sb.append("== keyboard holder subtree (all rows) ==\n");
+        for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
+            if (p.getClass().getName().endsWith(".KeyboardHolder")) {
+                tree(sb, (View) p, 0);
+                break;
+            }
+        }
         return sb.toString();
     }
 
@@ -154,6 +162,18 @@ final class GboardCandidateLayoutDump {
         Drawable bg = view.getBackground();
         if (bg != null) {
             sb.append(" bg=").append(bg.getClass().getSimpleName());
+        }
+        if (view.getOutlineProvider() != null) {
+            sb.append(" outline=").append(view.getOutlineProvider().getClass().getSimpleName());
+        }
+        if (view.getClipToOutline()) {
+            sb.append(" clipToOutline");
+        }
+        if (view instanceof ViewGroup && !((ViewGroup) view).getClipChildren()) {
+            sb.append(" noClipChildren");
+        }
+        if (view.getElevation() != 0f) {
+            sb.append(" elev=").append(view.getElevation());
         }
         if (view instanceof TextView) {
             CharSequence text = ((TextView) view).getText();
