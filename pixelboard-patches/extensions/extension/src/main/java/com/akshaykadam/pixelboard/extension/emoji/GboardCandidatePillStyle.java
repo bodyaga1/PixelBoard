@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -36,6 +37,9 @@ public final class GboardCandidatePillStyle {
 
     /** Master switch for the pill style. */
     static final boolean ENABLED = true;
+
+    /** Temporary: copy the candidate strip view structure to the clipboard once. */
+    static final boolean DEBUG_DUMP = true;
 
     /** Pill fill alpha (0-255) applied to the candidate text colour. */
     static final int FILL_ALPHA = 0x26;
@@ -82,6 +86,7 @@ public final class GboardCandidatePillStyle {
                 if (parent.getClass().getName().contains("CandidatesHolderView")) {
                     installOnHolder(parent,
                             GboardCandidateEmojiRuntime.resolveCandidateStripCapacity(parent));
+                    GboardCandidateLayoutDump.dumpOnce(parent);
                     return;
                 }
                 current = parent;
@@ -113,6 +118,12 @@ public final class GboardCandidatePillStyle {
     private static void hideDividers(View holder) {
         if (!(holder instanceof ViewGroup)) {
             return;
+        }
+        if (holder instanceof LinearLayout) {
+            LinearLayout linear = (LinearLayout) holder;
+            if (linear.getShowDividers() != LinearLayout.SHOW_DIVIDER_NONE) {
+                linear.setShowDividers(LinearLayout.SHOW_DIVIDER_NONE);
+            }
         }
         ViewGroup group = (ViewGroup) holder;
         float minSlotWidth = MIN_SLOT_WIDTH_DP * holder.getResources().getDisplayMetrics().density;
@@ -159,7 +170,7 @@ public final class GboardCandidatePillStyle {
         return null;
     }
 
-    private static TextView findTextView(View view) {
+    static TextView findTextView(View view) {
         if (view instanceof TextView) {
             return (TextView) view;
         }
