@@ -28,6 +28,8 @@ import android.widget.TextView;
  *   <li>All pills have the same width: (holder width / slot count) minus a gap, centred in
  *       their slot.</li>
  *   <li>A background the holder already had stays underneath the pills.</li>
+ *   <li>With exactly one suggestion the pill is sized to the word instead.</li>
+ *   <li>The thin divider views between the slots are hidden.</li>
  * </ul>
  */
 public final class GboardCandidatePillStyle {
@@ -41,6 +43,7 @@ public final class GboardCandidatePillStyle {
     private static final float HORIZONTAL_GAP_DP = 3f;
     private static final float VERTICAL_GAP_DP = 5f;
     private static final float MIN_SLOT_WIDTH_DP = 24f;
+    private static final float SINGLE_WORD_PADDING_DP = 16f;
 
     private GboardCandidatePillStyle() {
     }
@@ -88,6 +91,7 @@ public final class GboardCandidatePillStyle {
     }
 
     private static void installOnHolder(View holder, int slotCount) {
+        hideDividers(holder);
         PillsDrawable existing = findPills(holder.getBackground());
         if (existing != null) {
             existing.slotCount = slotCount;
@@ -103,6 +107,41 @@ public final class GboardCandidatePillStyle {
             holder.setBackground(null);
             holder.setBackground(new LayerDrawable(new Drawable[] {original, pills}));
         }
+    }
+
+    /** Hides the thin separator views Gboard puts between candidate slots. */
+    private static void hideDividers(View holder) {
+        if (!(holder instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) holder;
+        float minSlotWidth = MIN_SLOT_WIDTH_DP * holder.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getAlpha() != 0f && isDivider(child, minSlotWidth)) {
+                child.setAlpha(0f);
+            }
+        }
+    }
+
+    private static boolean isDivider(View child, float minSlotWidth) {
+        if (findTextView(child) != null) {
+            return false;
+        }
+        if (child.getId() != View.NO_ID) {
+            try {
+                String name = child.getResources().getResourceEntryName(child.getId());
+                if (name != null) {
+                    String lower = name.toLowerCase();
+                    if (lower.contains("divider") || lower.contains("separator")) {
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        int width = child.getWidth();
+        return width > 0 && width < minSlotWidth;
     }
 
     private static PillsDrawable findPills(Drawable background) {
@@ -203,30 +242,56 @@ public final class GboardCandidatePillStyle {
                 return;
             }
 
+            // Slots that actually show a suggestion.
+            int shown = 0;
+            View onlyChild = null;
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = group.getChildAt(i);
-                if (child.getVisibility() != View.VISIBLE
-                        || child.getWidth() < minSlotWidth) {
-                    continue;
+                if (isShownSlot(child, minSlotWidth)) {
+                    shown++;
+                    onlyChild = child;
                 }
-                TextView text = findTextView(child);
-                if (text != null) {
-                    CharSequence value = text.getText();
-                    if (value == null || value.length() == 0) {
-                        continue;
-                    }
+            }
+
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (!isShownSlot(child, minSlotWidth)) {
+                    continue;
                 }
                 float top = child.getTop() + vGap;
                 float bottom = child.getBottom() - vGap;
                 if (bottom - top <= 0f) {
                     continue;
                 }
+                float width = pillWidth;
+                if (shown == 1 && child == onlyChild) {
+                    // A single suggestion: size the pill to the word.
+                    TextView text = findTextView(child);
+                    if (text != null) {
+                        CharSequence value = text.getText();
+                        float textWidth = text.getPaint().measureText(value, 0, value.length());
+                        width = Math.min(textWidth + 2f * SINGLE_WORD_PADDING_DP * density,
+                                holderWidth - 2f * hGap);
+                    }
+                }
                 float centerX = (child.getLeft() + child.getRight()) / 2f
                         + child.getTranslationX();
-                rect.set(centerX - pillWidth / 2f, top, centerX + pillWidth / 2f, bottom);
+                rect.set(centerX - width / 2f, top, centerX + width / 2f, bottom);
                 float radius = (bottom - top) / 2f;
                 canvas.drawRoundRect(rect, radius, radius, paint);
             }
+        }
+
+        private boolean isShownSlot(View child, float minSlotWidth) {
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() < minSlotWidth) {
+                return false;
+            }
+            TextView text = findTextView(child);
+            if (text == null) {
+                return true;
+            }
+            CharSequence value = text.getText();
+            return value != null && value.length() > 0;
         }
 
         @Override
