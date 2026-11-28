@@ -42,7 +42,7 @@ public final class GboardCandidatePillStyle {
     static final boolean ENABLED = true;
 
     /** Temporary: copy the candidate strip view structure to the clipboard once. */
-    static final boolean DEBUG_DUMP = false;
+    static final boolean DEBUG_DUMP = true;
 
     /** Pill fill alpha (0-255) applied to the candidate text colour. */
     static final int FILL_ALPHA = 0x26;
