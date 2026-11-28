@@ -42,7 +42,7 @@ public final class GboardCandidatePillStyle {
     static final boolean ENABLED = true;
 
     /** Temporary: copy the candidate strip view structure to the clipboard once. */
-    static final boolean DEBUG_DUMP = true;
+    static final boolean DEBUG_DUMP = false;
 
     /** Pill fill alpha (0-255) applied to the candidate text colour. */
     static final int FILL_ALPHA = 0x26;
@@ -53,7 +53,10 @@ public final class GboardCandidatePillStyle {
     private static final float SINGLE_WORD_PADDING_DP = 16f;
 
     /** Radius of the top corners of the whole suggestion row (0 disables rounding). */
-    private static final float HEADER_CORNER_RADIUS_DP = 16f;
+    private static final float HEADER_CORNER_RADIUS_DP = 28f;
+
+    /** Top strip (dp) cut off the keyboard: hides the thin line Gboard draws at its top edge. */
+    private static final float HEADER_TOP_TRIM_DP = 2f;
 
     /** Nested divider views (e.g. 3x72 px) are at most this wide and clearly taller than wide. */
     private static final float NESTED_DIVIDER_MAX_WIDTH_DP = 2.5f;
@@ -212,21 +215,27 @@ public final class GboardCandidatePillStyle {
         if (view.getOutlineProvider() instanceof TopRoundedOutline) {
             return;
         }
-        view.setOutlineProvider(new TopRoundedOutline(radius));
+        float trim = HEADER_TOP_TRIM_DP * view.getResources().getDisplayMetrics().density;
+        view.setOutlineProvider(new TopRoundedOutline(radius, trim));
         view.setClipToOutline(true);
+        // The elevation shadow would draw a line along the top edge.
+        view.setElevation(0f);
+        view.setTranslationZ(0f);
     }
 
     private static final class TopRoundedOutline extends ViewOutlineProvider {
         private final float radius;
+        private final float trim;
 
-        TopRoundedOutline(float radius) {
+        TopRoundedOutline(float radius, float trim) {
             this.radius = radius;
+            this.trim = trim;
         }
 
         @Override
         public void getOutline(View view, Outline outline) {
             // Bottom edge is pushed past the view so only the top corners are rounded.
-            outline.setRoundRect(0, 0, view.getWidth(),
+            outline.setRoundRect(0, (int) trim, view.getWidth(),
                     (int) (view.getHeight() + radius), radius);
         }
     }
