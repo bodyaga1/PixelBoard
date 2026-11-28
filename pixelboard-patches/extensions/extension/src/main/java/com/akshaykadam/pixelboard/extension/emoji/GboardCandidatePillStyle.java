@@ -6,6 +6,7 @@
 package com.akshaykadam.pixelboard.extension.emoji;
 
 import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -14,6 +15,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.ViewParent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -39,7 +42,7 @@ public final class GboardCandidatePillStyle {
     static final boolean ENABLED = true;
 
     /** Temporary: copy the candidate strip view structure to the clipboard once. */
-    static final boolean DEBUG_DUMP = true;
+    static final boolean DEBUG_DUMP = false;
 
     /** Pill fill alpha (0-255) applied to the candidate text colour. */
     static final int FILL_ALPHA = 0x26;
@@ -48,6 +51,12 @@ public final class GboardCandidatePillStyle {
     private static final float VERTICAL_GAP_DP = 5f;
     private static final float MIN_SLOT_WIDTH_DP = 24f;
     private static final float SINGLE_WORD_PADDING_DP = 16f;
+
+    /** Radius of the top corners of the whole suggestion row (0 disables rounding). */
+    private static final float HEADER_CORNER_RADIUS_DP = 16f;
+
+    /** Nested divider views (e.g. 3x72 px) are at most this wide and clearly taller than wide. */
+    private static final float NESTED_DIVIDER_MAX_WIDTH_DP = 2.5f;
 
     private GboardCandidatePillStyle() {
     }
@@ -97,6 +106,7 @@ public final class GboardCandidatePillStyle {
 
     private static void installOnHolder(View holder, int slotCount) {
         hideDividers(holder);
+        roundHeaderTop(holder);
         PillsDrawable existing = findPills(holder.getBackground());
         if (existing != null) {
             existing.slotCount = slotCount;
@@ -126,12 +136,80 @@ public final class GboardCandidatePillStyle {
             }
         }
         ViewGroup group = (ViewGroup) holder;
-        float minSlotWidth = MIN_SLOT_WIDTH_DP * holder.getResources().getDisplayMetrics().density;
+        float density = holder.getResources().getDisplayMetrics().density;
+        float minSlotWidth = MIN_SLOT_WIDTH_DP * density;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getAlpha() != 0f && isDivider(child, minSlotWidth)) {
                 child.setAlpha(0f);
+            } else if (child instanceof ViewGroup) {
+                hideNestedDividers((ViewGroup) child, density);
             }
+        }
+    }
+
+    /**
+     * Gboard keeps the separator inside each suggestion slot (SoftKeyView > FrameLayout > thin
+     * view), so it is not a direct child of the holder. Matches by shape, not by obfuscated
+     * class name or id: very narrow, clearly taller than wide, and no text inside.
+     */
+    private static void hideNestedDividers(ViewGroup group, float density) {
+        float maxWidth = Math.max(NESTED_DIVIDER_MAX_WIDTH_DP * density, 4f);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            int width = child.getWidth();
+            int height = child.getHeight();
+            if (child instanceof ViewGroup) {
+                hideNestedDividers((ViewGroup) child, density);
+            } else if (width > 0 && width <= maxWidth && height >= width * 4
+                    && !(child instanceof TextView) && child.getAlpha() != 0f) {
+                child.setAlpha(0f);
+            }
+        }
+    }
+
+    /**
+     * Rounds the top corners of the whole suggestion row. The row is ScaledKeyboardViewInner
+     * (class name is not obfuscated) and its parent SoftKeyboardView, which owns the background.
+     */
+    private static void roundHeaderTop(View holder) {
+        if (HEADER_CORNER_RADIUS_DP <= 0f) {
+            return;
+        }
+        for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
+            View view = (View) p;
+            if (view.getClass().getName().endsWith("ScaledKeyboardViewInner")) {
+                float radius = HEADER_CORNER_RADIUS_DP
+                        * holder.getResources().getDisplayMetrics().density;
+                clipTopCorners(view, radius);
+                if (view.getParent() instanceof View) {
+                    clipTopCorners((View) view.getParent(), radius);
+                }
+                return;
+            }
+        }
+    }
+
+    private static void clipTopCorners(View view, float radius) {
+        if (view.getOutlineProvider() instanceof TopRoundedOutline) {
+            return;
+        }
+        view.setOutlineProvider(new TopRoundedOutline(radius));
+        view.setClipToOutline(true);
+    }
+
+    private static final class TopRoundedOutline extends ViewOutlineProvider {
+        private final float radius;
+
+        TopRoundedOutline(float radius) {
+            this.radius = radius;
+        }
+
+        @Override
+        public void getOutline(View view, Outline outline) {
+            // Bottom edge is pushed past the view so only the top corners are rounded.
+            outline.setRoundRect(0, 0, view.getWidth(),
+                    (int) (view.getHeight() + radius), radius);
         }
     }
 
