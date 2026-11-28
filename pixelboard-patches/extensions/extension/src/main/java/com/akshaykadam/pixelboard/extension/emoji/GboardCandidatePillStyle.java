@@ -5,11 +5,14 @@
  */
 package com.akshaykadam.pixelboard.extension.emoji;
 
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
@@ -17,8 +20,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewParent;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Draws pill-shaped backgrounds behind the suggestion candidates.
@@ -60,6 +66,13 @@ public final class GboardCandidatePillStyle {
 
     /** Nested divider views (e.g. 3x72 px) are at most this wide and clearly taller than wide. */
     private static final float NESTED_DIVIDER_MAX_WIDTH_DP = 2.5f;
+
+    /** Last candidate text colour seen; the toolbar plates reuse it so both match the theme. */
+    private static volatile int themeTextColor = 0;
+
+    /** Views that already got a plate (weak, so views can be collected). */
+    private static final Map<View, Boolean> PLATED =
+            java.util.Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
 
     private GboardCandidatePillStyle() {
     }
@@ -110,6 +123,7 @@ public final class GboardCandidatePillStyle {
     private static void installOnHolder(View holder, int slotCount) {
         hideDividers(holder);
         roundHeaderTop(holder);
+        installToolbarPlates(holder);
         PillsDrawable existing = findPills(holder.getBackground());
         if (existing != null) {
             existing.slotCount = slotCount;
@@ -124,6 +138,144 @@ public final class GboardCandidatePillStyle {
             // Detach first so the platform does not clear the callback we are about to set.
             holder.setBackground(null);
             holder.setBackground(new LayerDrawable(new Drawable[] {original, pills}));
+        }
+    }
+
+    /**
+     * Toolbar plates: a pill behind the toolbar buttons (AccessPointsBar, shown when there are no
+     * suggestions) and a round plate behind the menu button on the left. Both are drawn in the
+     * view overlay, so Gboard resetting backgrounds cannot remove them.
+     */
+    private static void installToolbarPlates(View holder) {
+        if (!(holder.getParent() instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup siblings = (ViewGroup) holder.getParent();
+        for (int i = 0; i < siblings.getChildCount(); i++) {
+            View child = siblings.getChildAt(i);
+            if (child.getClass().getName().endsWith("AccessPointsBar")) {
+                addPlate(child, false);
+            }
+        }
+        for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
+            if (!p.getClass().getName().endsWith("ScaledKeyboardViewInner")) {
+                continue;
+            }
+            ViewGroup row = (ViewGroup) p;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child.getId() == View.NO_ID) {
+                    continue;
+                }
+                try {
+                    String name = child.getResources().getResourceEntryName(child.getId());
+                    if ("key_pos_header_access_points_menu".equals(name)) {
+                        addPlate(child, true);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+    }
+
+    private static void addPlate(final View view, boolean circle) {
+        if (PLATED.put(view, Boolean.TRUE) != null) {
+            return;
+        }
+        final PlateDrawable plate = new PlateDrawable(view, circle);
+        view.getOverlay().add(plate);
+        if (view.getWidth() > 0) {
+            plate.setBounds(0, 0, view.getWidth(), view.getHeight());
+        }
+        view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b,
+                    int ol, int ot, int or, int ob) {
+                plate.setBounds(0, 0, r - l, b - t);
+            }
+        });
+    }
+
+    /** Theme colour for the plates: candidate text colour, else a toolbar icon tint, else a default. */
+    private static int themeColor(View view) {
+        if (themeTextColor != 0) {
+            return themeTextColor;
+        }
+        int tint = findIconTint(view);
+        if (tint != 0) {
+            return tint;
+        }
+        boolean night = (view.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return night ? 0xFFEDE0DC : 0xFF201A19;
+    }
+
+    private static int findIconTint(View view) {
+        if (view instanceof ImageView) {
+            ColorStateList tint = ((ImageView) view).getImageTintList();
+            if (tint != null) {
+                return tint.getDefaultColor() | 0xFF000000;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                int found = findIconTint(group.getChildAt(i));
+                if (found != 0) {
+                    return found;
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static final class PlateDrawable extends Drawable {
+        private final View view;
+        private final boolean circle;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final float density;
+
+        PlateDrawable(View view, boolean circle) {
+            this.view = view;
+            this.circle = circle;
+            this.density = view.getResources().getDisplayMetrics().density;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) {
+                return;
+            }
+            paint.setColor(pillFillColor(themeColor(view)));
+            float hGap = HORIZONTAL_GAP_DP * density;
+            float vGap = VERTICAL_GAP_DP * density;
+            if (circle) {
+                float size = Math.min(b.width(), b.height() - 2f * vGap);
+                if (size > 0f) {
+                    canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), size / 2f, paint);
+                }
+                return;
+            }
+            rect.set(b.left + hGap, b.top + vGap, b.right - hGap, b.bottom - vGap);
+            if (rect.height() > 0f) {
+                canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, paint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
         }
     }
 
@@ -350,7 +502,8 @@ public final class GboardCandidatePillStyle {
             for (int i = 0; i < group.getChildCount() && !haveColor; i++) {
                 TextView text = findTextView(group.getChildAt(i));
                 if (text != null) {
-                    paint.setColor(pillFillColor(text.getCurrentTextColor()));
+                    themeTextColor = text.getCurrentTextColor();
+                    paint.setColor(pillFillColor(themeTextColor));
                     haveColor = true;
                 }
             }

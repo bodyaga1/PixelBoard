@@ -111,6 +111,11 @@ public final class GboardCandidateEmojiRuntime {
      */
     public static List<?> reorderCandidatesForStrip(Object holderView, List<?> candidates) {
         if (candidates == null || candidates.isEmpty()) {
+            // Also install the strip/toolbar styling while there are no suggestions yet.
+            try {
+                GboardCandidatePillStyle.apply(holderView, resolveCandidateStripCapacity(holderView));
+            } catch (Throwable ignored) {
+            }
             return candidates;
         }
 
