@@ -364,26 +364,64 @@ public final class GboardCandidateEmojiRuntime {
         }
     }
 
+    /**
+     * Learns the verbatim word when the left candidate is tapped.
+     *
+     * <p>IMPORTANT: Gboard may already have its own OnTouchListener on this view, and
+     * View.setOnTouchListener() REPLACES it - that made the left (T9 / verbatim) candidate stop
+     * reacting to taps. So the existing listener is read first and kept: our listener only
+     * observes and always forwards the event to it. If the existing listener cannot be read,
+     * nothing is attached (the word is just not learned, the button keeps working).</p>
+     */
     static void attachSlot0TouchListener(Object holderView, final Context context, String currentRawWord) {
         currentSlot0Word = currentRawWord;
         Object softKeyView = getSoftKeyView(holderView, 0);
-        if (softKeyView instanceof View) {
-            View v = (View) softKeyView;
-            if (!ATTACHED_VIEWS.contains(v)) {
-                v.setOnTouchListener(new View.OnTouchListener() {
-                    @Override
-                    public boolean onTouch(View view, MotionEvent event) {
-                        if (event != null && event.getAction() == MotionEvent.ACTION_UP) {
-                            String wordToTeach = currentSlot0Word;
-                            if (wordToTeach != null && !wordToTeach.isEmpty()) {
-                                recordUserTaughtWord(context, wordToTeach);
-                            }
-                        }
-                        return false;
-                    }
-                });
-                ATTACHED_VIEWS.add(v);
+        if (!(softKeyView instanceof View)) {
+            return;
+        }
+        View v = (View) softKeyView;
+        try {
+            Method getInfo = View.class.getDeclaredMethod("getListenerInfo");
+            getInfo.setAccessible(true);
+            Object info = getInfo.invoke(v);
+            View.OnTouchListener existing = null;
+            if (info != null) {
+                Field f = info.getClass().getDeclaredField("mOnTouchListener");
+                f.setAccessible(true);
+                existing = (View.OnTouchListener) f.get(info);
             }
+            if (existing instanceof Slot0TouchObserver) {
+                return;
+            }
+            v.setOnTouchListener(new Slot0TouchObserver(context, existing));
+            ATTACHED_VIEWS.add(v);
+        } catch (Throwable ignored) {
+            // Cannot see Gboard's own listener: do not replace it.
+        }
+    }
+
+    /** Observes ACTION_UP on slot 0 and forwards every event to Gboard's original listener. */
+    private static final class Slot0TouchObserver implements View.OnTouchListener {
+        private final Context context;
+        private final View.OnTouchListener delegate;
+
+        Slot0TouchObserver(Context context, View.OnTouchListener delegate) {
+            this.context = context;
+            this.delegate = delegate;
+        }
+
+        @Override
+        public boolean onTouch(View view, MotionEvent event) {
+            try {
+                if (event != null && event.getAction() == MotionEvent.ACTION_UP) {
+                    String wordToTeach = currentSlot0Word;
+                    if (wordToTeach != null && !wordToTeach.isEmpty()) {
+                        recordUserTaughtWord(context, wordToTeach);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return delegate != null && delegate.onTouch(view, event);
         }
     }
 
