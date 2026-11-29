@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -58,6 +59,9 @@ public final class GboardCandidatePillStyle {
     private static final float VERTICAL_GAP_DP = 5f;
     private static final float MIN_SLOT_WIDTH_DP = 24f;
     private static final float SINGLE_WORD_PADDING_DP = 16f;
+
+    /** Corner radius of the sides where two segments meet (outer ends are fully round). */
+    private static final float SEGMENT_INNER_RADIUS_DP = 6f;
 
     /** Radius of the top corners of the whole suggestion row (0 disables rounding). */
     private static final float HEADER_CORNER_RADIUS_DP = 28f;
@@ -552,6 +556,8 @@ public final class GboardCandidatePillStyle {
         private final View holder;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path path = new Path();
+        private final float[] radii = new float[8];
         private final float density;
         private String lastSignature = "";
         int slotCount;
@@ -627,6 +633,10 @@ public final class GboardCandidatePillStyle {
                 }
             }
 
+            // Segmented pill: all shown slots form ONE pill. The outer ends are fully round,
+            // the sides facing a neighbour get a small radius, with a small gap between segments.
+            float innerRadius = SEGMENT_INNER_RADIUS_DP * density;
+            int index = 0;
             for (int i = 0; i < group.getChildCount(); i++) {
                 View child = group.getChildAt(i);
                 if (!isShownSlot(child, minSlotWidth)) {
@@ -637,9 +647,15 @@ public final class GboardCandidatePillStyle {
                 if (bottom - top <= 0f) {
                     continue;
                 }
-                float width = pillWidth;
-                if (shown == 1 && child == onlyChild) {
-                    // A single suggestion: size the pill to the word.
+                float outerRadius = (bottom - top) / 2f;
+                float shift = child.getTranslationX();
+                float left;
+                float right;
+                boolean first = index == 0;
+                boolean last = index == shown - 1;
+                if (shown == 1) {
+                    // A single suggestion: a full pill sized to the word.
+                    float width = pillWidth;
                     TextView text = findTextView(child);
                     if (text != null) {
                         CharSequence value = text.getText();
@@ -647,12 +663,24 @@ public final class GboardCandidatePillStyle {
                         width = Math.min(textWidth + 2f * SINGLE_WORD_PADDING_DP * density,
                                 holderWidth - 2f * hGap);
                     }
+                    float centerX = (child.getLeft() + child.getRight()) / 2f + shift;
+                    left = centerX - width / 2f;
+                    right = centerX + width / 2f;
+                } else {
+                    left = child.getLeft() + shift + (first ? hGap : hGap / 2f);
+                    right = child.getRight() + shift - (last ? hGap : hGap / 2f);
                 }
-                float centerX = (child.getLeft() + child.getRight()) / 2f
-                        + child.getTranslationX();
-                rect.set(centerX - width / 2f, top, centerX + width / 2f, bottom);
-                float radius = (bottom - top) / 2f;
-                canvas.drawRoundRect(rect, radius, radius, paint);
+                float l = first ? outerRadius : innerRadius;
+                float r = last ? outerRadius : innerRadius;
+                radii[0] = l; radii[1] = l;
+                radii[2] = r; radii[3] = r;
+                radii[4] = r; radii[5] = r;
+                radii[6] = l; radii[7] = l;
+                rect.set(left, top, right, bottom);
+                path.reset();
+                path.addRoundRect(rect, radii, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+                index++;
             }
         }
 
