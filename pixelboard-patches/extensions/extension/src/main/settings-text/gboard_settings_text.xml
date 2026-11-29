@@ -1185,4 +1185,36 @@
         <translation locale="en">Build Information</translation>
         <translation locale="ar">معلومات البناء</translation>
     </string>
+    <string name="gboard_patches_style_hide_dividers_title">
+        <translation locale="en">Hide suggestion dividers</translation>
+        <translation locale="ru">Скрывать разделители подсказок</translation>
+    </string>
+    <string name="gboard_patches_style_hide_dividers_summary">
+        <translation locale="en">Hide the thin separators between suggestions</translation>
+        <translation locale="ru">Скрывать тонкие палочки между подсказками</translation>
+    </string>
+    <string name="gboard_patches_style_round_top_title">
+        <translation locale="en">Rounded keyboard top</translation>
+        <translation locale="ru">Скруглённый верх клавиатуры</translation>
+    </string>
+    <string name="gboard_patches_style_round_top_summary">
+        <translation locale="en">Round the top corners of the keyboard</translation>
+        <translation locale="ru">Скруглять верхние углы клавиатуры</translation>
+    </string>
+    <string name="gboard_patches_style_toolbar_plates_title">
+        <translation locale="en">Toolbar plates</translation>
+        <translation locale="ru">Подложки тулбара</translation>
+    </string>
+    <string name="gboard_patches_style_toolbar_plates_summary">
+        <translation locale="en">Draw plates behind the toolbar and menu button</translation>
+        <translation locale="ru">Рисовать подложки под тулбаром и кнопкой меню</translation>
+    </string>
+    <string name="gboard_patches_style_right_button_plate_title">
+        <translation locale="en">Right button plate</translation>
+        <translation locale="ru">Подложка правой кнопки</translation>
+    </string>
+    <string name="gboard_patches_style_right_button_plate_summary">
+        <translation locale="en">Draw a plate behind the right header button (mic / settings)</translation>
+        <translation locale="ru">Рисовать подложку под правой кнопкой (микрофон / настройки)</translation>
+    </string>
 </settings-text>

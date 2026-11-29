@@ -3216,6 +3216,58 @@ public final class GboardPatchesSettingsActivity extends Activity
                     }
                 }));
 
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_style_hide_dividers_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_style_hide_dividers_summary),
+                true,
+                patchesPrefs == null || GboardKeyboardStyleSettings.read(
+                        patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_HIDE_DIVIDERS),
+                value -> {
+                    if (patchesPrefs != null) {
+                        GboardKeyboardStyleSettings.write(
+                                patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_HIDE_DIVIDERS, value);
+                    }
+                }));
+
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_style_round_top_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_style_round_top_summary),
+                true,
+                patchesPrefs == null || GboardKeyboardStyleSettings.read(
+                        patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_ROUND_TOP),
+                value -> {
+                    if (patchesPrefs != null) {
+                        GboardKeyboardStyleSettings.write(
+                                patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_ROUND_TOP, value);
+                    }
+                }));
+
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_style_toolbar_plates_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_style_toolbar_plates_summary),
+                true,
+                patchesPrefs == null || GboardKeyboardStyleSettings.read(
+                        patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES),
+                value -> {
+                    if (patchesPrefs != null) {
+                        GboardKeyboardStyleSettings.write(
+                                patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES, value);
+                    }
+                }));
+
+        rows.add(new GboardPatchesSettingsContract.ToggleRow(
+                GboardSettingsText.get(context, R.string.gboard_patches_style_right_button_plate_title),
+                GboardSettingsText.get(context, R.string.gboard_patches_style_right_button_plate_summary),
+                true,
+                patchesPrefs == null || GboardKeyboardStyleSettings.read(
+                        patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_RIGHT_BUTTON_PLATE),
+                value -> {
+                    if (patchesPrefs != null) {
+                        GboardKeyboardStyleSettings.write(
+                                patchesPrefs, GboardKeyboardStyleSettings.PREF_KEY_RIGHT_BUTTON_PLATE, value);
+                    }
+                }));
+
         List<GboardPatchesSettingsContract.Section> sections =
                 new ArrayList<GboardPatchesSettingsContract.Section>();
         sections.add(new GboardPatchesSettingsContract.Section(

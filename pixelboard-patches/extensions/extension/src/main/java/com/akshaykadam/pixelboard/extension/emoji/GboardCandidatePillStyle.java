@@ -16,6 +16,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
+import com.akshaykadam.pixelboard.extension.settings.GboardKeyboardStyleSettings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -74,6 +75,14 @@ public final class GboardCandidatePillStyle {
     private static final Map<View, Boolean> PLATED =
             java.util.Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
 
+    /** Plate and layout listener per view, so the plate can be removed when turned off. */
+    private static final Map<View, Object[]> PLATES =
+            java.util.Collections.synchronizedMap(new WeakHashMap<View, Object[]>());
+
+    /** Divider views we hid ourselves (restored when the setting is turned off). */
+    private static final Map<View, Boolean> HIDDEN_DIVIDERS =
+            java.util.Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+
     private GboardCandidatePillStyle() {
     }
 
@@ -121,8 +130,19 @@ public final class GboardCandidatePillStyle {
     }
 
     private static void installOnHolder(View holder, int slotCount) {
-        hideDividers(holder);
-        roundHeaderTop(holder);
+        android.content.Context context = holder.getContext();
+        if (GboardKeyboardStyleSettings.isEnabled(context,
+                GboardKeyboardStyleSettings.PREF_KEY_HIDE_DIVIDERS)) {
+            hideDividers(holder);
+        } else {
+            restoreDividers(holder);
+        }
+        if (GboardKeyboardStyleSettings.isEnabled(context,
+                GboardKeyboardStyleSettings.PREF_KEY_ROUND_TOP)) {
+            roundHeaderTop(holder);
+        } else {
+            restoreHeaderTop(holder);
+        }
         installToolbarPlates(holder);
         PillsDrawable existing = findPills(holder.getBackground());
         if (existing != null) {
@@ -150,11 +170,20 @@ public final class GboardCandidatePillStyle {
         if (!(holder.getParent() instanceof ViewGroup)) {
             return;
         }
+        android.content.Context context = holder.getContext();
+        boolean toolbarPlates = GboardKeyboardStyleSettings.isEnabled(context,
+                GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES);
+        boolean rightPlate = GboardKeyboardStyleSettings.isEnabled(context,
+                GboardKeyboardStyleSettings.PREF_KEY_RIGHT_BUTTON_PLATE);
         ViewGroup siblings = (ViewGroup) holder.getParent();
         for (int i = 0; i < siblings.getChildCount(); i++) {
             View child = siblings.getChildAt(i);
             if (child.getClass().getName().endsWith("AccessPointsBar")) {
-                addPlate(child, false);
+                if (toolbarPlates) {
+                    addPlate(child, false);
+                } else {
+                    removePlate(child);
+                }
             }
         }
         for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
@@ -170,12 +199,20 @@ public final class GboardCandidatePillStyle {
                 try {
                     String name = child.getResources().getResourceEntryName(child.getId());
                     if ("key_pos_header_access_points_menu".equals(name)) {
-                        addPlate(child, true);
+                        if (toolbarPlates) {
+                            addPlate(child, true);
+                        } else {
+                            removePlate(child);
+                        }
                     } else if ("key_pos_header_power_key".equals(name)) {
                         // Right button (mic / settings): replace Gboard's own, differently
                         // coloured circle with the same plate as the other buttons.
-                        hideNativeBackgrounds(child);
-                        addPlate(child, true);
+                        if (rightPlate) {
+                            hideNativeBackgrounds(child);
+                            addPlate(child, true);
+                        } else {
+                            removePlate(child);
+                        }
                     }
                 } catch (Throwable ignored) {
                 }
@@ -212,13 +249,26 @@ public final class GboardCandidatePillStyle {
         if (view.getWidth() > 0) {
             plate.setBounds(0, 0, view.getWidth(), view.getHeight());
         }
-        view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        View.OnLayoutChangeListener listener = new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int l, int t, int r, int b,
                     int ol, int ot, int or, int ob) {
                 plate.setBounds(0, 0, r - l, b - t);
             }
-        });
+        };
+        view.addOnLayoutChangeListener(listener);
+        PLATES.put(view, new Object[] {plate, listener});
+    }
+
+    private static void removePlate(View view) {
+        Object[] entry = PLATES.remove(view);
+        if (entry == null) {
+            return;
+        }
+        view.getOverlay().remove((Drawable) entry[0]);
+        view.removeOnLayoutChangeListener((View.OnLayoutChangeListener) entry[1]);
+        PLATED.remove(view);
+        view.invalidate();
     }
 
     /** Theme colour for the plates: candidate text colour, else a toolbar icon tint, else a default. */
@@ -320,6 +370,7 @@ public final class GboardCandidatePillStyle {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getAlpha() != 0f && isDivider(child, minSlotWidth)) {
+                HIDDEN_DIVIDERS.put(child, Boolean.TRUE);
                 child.setAlpha(0f);
             } else if (child instanceof ViewGroup) {
                 hideNestedDividers((ViewGroup) child, density);
@@ -342,7 +393,37 @@ public final class GboardCandidatePillStyle {
                 hideNestedDividers((ViewGroup) child, density);
             } else if (width > 0 && width <= maxWidth && height >= width * 4
                     && !(child instanceof TextView) && child.getAlpha() != 0f) {
+                HIDDEN_DIVIDERS.put(child, Boolean.TRUE);
                 child.setAlpha(0f);
+            }
+        }
+    }
+
+    /** Brings back the divider views this class hid earlier. */
+    private static void restoreDividers(View holder) {
+        if (HIDDEN_DIVIDERS.isEmpty()) {
+            return;
+        }
+        View[] views = HIDDEN_DIVIDERS.keySet().toArray(new View[0]);
+        for (View view : views) {
+            if (view != null) {
+                view.setAlpha(1f);
+            }
+        }
+        HIDDEN_DIVIDERS.clear();
+        if (holder instanceof LinearLayout) {
+            // Divider drawables of the holder itself are Gboard's own; leave them as they were.
+            holder.invalidate();
+        }
+    }
+
+    /** Removes the rounded outline from the views clipTopCorners() changed. */
+    private static void restoreHeaderTop(View holder) {
+        for (ViewParent p = holder.getParent(); p instanceof View; p = p.getParent()) {
+            View view = (View) p;
+            if (view.getOutlineProvider() instanceof TopRoundedOutline) {
+                view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+                view.setClipToOutline(false);
             }
         }
     }
