@@ -313,6 +313,8 @@ public final class GboardCandidatePillStyle {
         private final boolean circle;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private final Path path = new Path();
+        private final float[] radii = new float[8];
         private final float density;
 
         PlateDrawable(View view, boolean circle) {
@@ -338,9 +340,96 @@ public final class GboardCandidatePillStyle {
                 return;
             }
             rect.set(b.left + hGap, b.top + vGap, b.right - hGap, b.bottom - vGap);
-            if (rect.height() > 0f) {
-                canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, paint);
+            if (rect.height() <= 0f) {
+                return;
             }
+            float outer = rect.height() / 2f;
+            float[] cuts = segmentCuts(view, rect.left, rect.right);
+            if (cuts.length == 0) {
+                canvas.drawRoundRect(rect, outer, outer, paint);
+                return;
+            }
+            // Segmented pill: one segment per toolbar button, small gaps between them,
+            // fully round outer ends and a small radius where segments meet.
+            float inner = SEGMENT_INNER_RADIUS_DP * density;
+            float top = rect.top;
+            float bottom = rect.bottom;
+            for (int i = 0; i <= cuts.length; i++) {
+                boolean first = i == 0;
+                boolean last = i == cuts.length;
+                float left = first ? rect.left : cuts[i - 1] + hGap / 2f;
+                float right = last ? rect.right : cuts[i] - hGap / 2f;
+                if (right - left <= 0f) {
+                    continue;
+                }
+                float l = first ? outer : inner;
+                float r = last ? outer : inner;
+                radii[0] = l; radii[1] = l;
+                radii[2] = r; radii[3] = r;
+                radii[4] = r; radii[5] = r;
+                radii[6] = l; radii[7] = l;
+                RectF seg = new RectF(left, top, right, bottom);
+                path.reset();
+                path.addRoundRect(seg, radii, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+            }
+        }
+
+        /**
+         * X positions (bar coordinates) halfway between neighbouring toolbar buttons. Descends
+         * through single-child wrappers (e.g. a scroll view). Empty when fewer than two buttons.
+         */
+        private static float[] segmentCuts(View bar, float min, float max) {
+            if (!(bar instanceof ViewGroup)) {
+                return new float[0];
+            }
+            ViewGroup group = (ViewGroup) bar;
+            float offset = 0f;
+            for (int depth = 0; depth < 3; depth++) {
+                int visible = 0;
+                View only = null;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View c = group.getChildAt(i);
+                    if (c.getVisibility() == View.VISIBLE && c.getWidth() > 0) {
+                        visible++;
+                        only = c;
+                    }
+                }
+                if (visible == 1 && only instanceof ViewGroup) {
+                    offset += only.getLeft() - group.getScrollX();
+                    group = (ViewGroup) only;
+                } else {
+                    break;
+                }
+            }
+            java.util.ArrayList<float[]> spans = new java.util.ArrayList<float[]>();
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View c = group.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && c.getWidth() > 0) {
+                    spans.add(new float[] {c.getLeft() + offset, c.getRight() + offset});
+                }
+            }
+            if (spans.size() < 2) {
+                return new float[0];
+            }
+            java.util.Collections.sort(spans, new java.util.Comparator<float[]>() {
+                @Override
+                public int compare(float[] a, float[] b) {
+                    return Float.compare(a[0], b[0]);
+                }
+            });
+            java.util.ArrayList<Float> cuts = new java.util.ArrayList<Float>();
+            for (int i = 0; i + 1 < spans.size(); i++) {
+                float x = (spans.get(i)[1] + spans.get(i + 1)[0]) / 2f;
+                if (x > min && x < max) {
+                    cuts.add(x);
+                }
+            }
+            float[] result = new float[cuts.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = cuts.get(i);
+            }
+            return result;
         }
 
         @Override
