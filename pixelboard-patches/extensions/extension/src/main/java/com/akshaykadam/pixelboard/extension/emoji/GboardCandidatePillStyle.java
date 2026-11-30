@@ -133,6 +133,60 @@ public final class GboardCandidatePillStyle {
         }
     }
 
+    /** Roots (keyboard windows) that already have our layout watcher. */
+    private static final Map<View, Boolean> WATCHED_ROOTS =
+            java.util.Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+
+    /**
+     * Plates used to be installed only while a candidate text view was drawing. After a language
+     * switch Gboard builds NEW toolbar views, and with no suggestions on screen nothing drew a
+     * candidate, so the new toolbar stayed without plates. This watcher re-runs the plate
+     * installation on every layout pass of the keyboard window (it is idempotent and cheap).
+     */
+    private static void watchRootForToolbar(View holder) {
+        final View root = holder.getRootView();
+        if (root == null || WATCHED_ROOTS.put(root, Boolean.TRUE) != null) {
+            return;
+        }
+        root.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    private java.lang.ref.WeakReference<View> cachedHolder;
+
+                    @Override
+                    public void onGlobalLayout() {
+                        try {
+                            View h = cachedHolder == null ? null : cachedHolder.get();
+                            if (h == null || !h.isAttachedToWindow()) {
+                                h = findCandidatesHolder(root, 0);
+                                cachedHolder = h == null ? null
+                                        : new java.lang.ref.WeakReference<View>(h);
+                            }
+                            if (h != null) {
+                                installToolbarPlates(h);
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+    }
+
+    private static View findCandidatesHolder(View view, int depth) {
+        if (view.getClass().getName().contains("CandidatesHolderView")) {
+            return view;
+        }
+        if (depth > 12 || !(view instanceof ViewGroup)) {
+            return null;
+        }
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View found = findCandidatesHolder(group.getChildAt(i), depth + 1);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     private static void installOnHolder(View holder, int slotCount) {
         android.content.Context context = holder.getContext();
         if (GboardKeyboardStyleSettings.isEnabled(context,
@@ -148,6 +202,7 @@ public final class GboardCandidatePillStyle {
             restoreHeaderTop(holder);
         }
         installToolbarPlates(holder);
+        watchRootForToolbar(holder);
         PillsDrawable existing = findPills(holder.getBackground());
         if (existing != null) {
             existing.slotCount = slotCount;
