@@ -1,0 +1,61 @@
+name: Android debug build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Android debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      ROOT: ${{ github.workspace }}/tmp/core-build
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Add sdkmanager to PATH
+        run: |
+          SDKM=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" -name sdkmanager -type f 2>/dev/null | head -n1)
+          if [ -z "$SDKM" ]; then echo "::error::sdkmanager not found"; exit 1; fi
+          echo "$(dirname "$SDKM")" >> "$GITHUB_PATH"
+      - name: Install Android NDK
+        run: |
+          source scripts/core.env
+          sdkmanager "ndk;$NDK_VERSION"
+      - name: Build and stage native libraries
+        run: |
+          bash scripts/build-core.sh
+          bash scripts/prepare-core.sh
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Build debug APKs
+        run: >-
+          bash gradlew :androidApp:assembleDebug --no-daemon --console=plain --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseG1GC"
+          -Pkotlin.compiler.execution.strategy=in-process
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          apks=(androidApp/build/outputs/apk/debug/*.apk)
+          if [ ${#apks[@]} -eq 0 ]; then echo "::error::no APK found"; exit 1; fi
+          gh release delete debug-latest --repo "$REPO" --cleanup-tag --yes || true
+          gh release create debug-latest "${apks[@]}" --repo "$REPO" --target "$GITHUB_SHA" \
+            --prerelease --title "Debug build ${GITHUB_SHA::7}" \
+            --notes "Automatic debug build from commit $GITHUB_SHA"
