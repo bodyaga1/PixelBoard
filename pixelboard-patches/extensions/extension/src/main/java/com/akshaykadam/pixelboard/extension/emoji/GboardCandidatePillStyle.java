@@ -151,6 +151,7 @@ public final class GboardCandidatePillStyle {
         root.getViewTreeObserver().addOnGlobalLayoutListener(
                 new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
                     private java.lang.ref.WeakReference<View> cachedHolder;
+                    private long lastBarScan;
 
                     @Override
                     public void onGlobalLayout() {
@@ -164,10 +165,36 @@ public final class GboardCandidatePillStyle {
                             if (h != null) {
                                 installToolbarPlates(h);
                             }
+                            // The toolbar pill: the bar is not always a sibling of the
+                            // candidates holder (e.g. after a language switch), so look for it
+                            // in the whole window, at most every 100 ms.
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now - lastBarScan >= 100L) {
+                                lastBarScan = now;
+                                plateAccessPointsBars(root, 0);
+                            }
                         } catch (Throwable ignored) {
                         }
                     }
                 });
+    }
+
+    /** Puts the toolbar pill on every AccessPointsBar in the window (idempotent). */
+    private static void plateAccessPointsBars(View view, int depth) {
+        if (view.getClass().getName().endsWith("AccessPointsBar")) {
+            if (GboardKeyboardStyleSettings.isEnabled(view.getContext(),
+                    GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES)) {
+                addPlate(view, false);
+            }
+            return;
+        }
+        if (depth > 14 || !(view instanceof ViewGroup)) {
+            return;
+        }
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            plateAccessPointsBars(group.getChildAt(i), depth + 1);
+        }
     }
 
     private static View findCandidatesHolder(View view, int depth) {
