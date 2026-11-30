@@ -179,8 +179,25 @@ public final class GboardCandidatePillStyle {
                 });
     }
 
-    /** Puts the toolbar pill on every AccessPointsBar in the window (idempotent). */
+    /** Puts the toolbar pill and the two round button plates on every matching view in the window (idempotent). */
     private static void plateAccessPointsBars(View view, int depth) {
+        if (view.getId() != View.NO_ID && !PLATED.containsKey(view)) {
+            try {
+                String name = view.getResources().getResourceEntryName(view.getId());
+                android.content.Context ctx = view.getContext();
+                if ("key_pos_header_access_points_menu".equals(name)
+                        && GboardKeyboardStyleSettings.isEnabled(ctx,
+                                GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES)) {
+                    addPlate(view, true);
+                } else if ("key_pos_header_power_key".equals(name)
+                        && GboardKeyboardStyleSettings.isEnabled(ctx,
+                                GboardKeyboardStyleSettings.PREF_KEY_RIGHT_BUTTON_PLATE)) {
+                    hideNativeBackgrounds(view);
+                    addPlate(view, true);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         if (view.getClass().getName().endsWith("AccessPointsBar")) {
             if (GboardKeyboardStyleSettings.isEnabled(view.getContext(),
                     GboardKeyboardStyleSettings.PREF_KEY_TOOLBAR_PLATES)) {
